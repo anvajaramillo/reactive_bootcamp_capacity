@@ -7,6 +7,10 @@ import com.reactive.bootcamp.capacity.domain.spi.TechnologyGateway;
 import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.TechnologyCapacitiesRequest;
 import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.TechnologyCapacityRequest;
 import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.TechnologyErrorResponse;
+import io.github.resilience4j.bulkhead.Bulkhead;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.reactor.bulkhead.operator.BulkheadOperator;
+import io.github.resilience4j.reactor.circuitbreaker.operator.CircuitBreakerOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -23,6 +27,8 @@ public class TechnologyAdapter implements TechnologyGateway {
     private static final String TECHNOLOGY_CAPACITIES_PATH = "/technologies/capacities";
 
     private final WebClient technologyWebClient;
+    private final CircuitBreaker technologyCircuitBreaker;
+    private final Bulkhead technologyBulkhead;
 
     @Override
     public Mono<Void> associateTechnologies(Long capacityId, List<Long> technologyIds) {
@@ -36,6 +42,8 @@ public class TechnologyAdapter implements TechnologyGateway {
                         response -> toBusinessException(response, TechnicalMessage.ALREADY_EXISTS))
                 .toBodilessEntity()
                 .then()
+                .transformDeferred(CircuitBreakerOperator.of(technologyCircuitBreaker))
+                .transformDeferred(BulkheadOperator.of(technologyBulkhead))
                 .onErrorMap(ex -> !(ex instanceof BusinessException), ex -> new TechnicalException(
                         ex, TechnicalMessage.INTERNAL_ERROR));
     }

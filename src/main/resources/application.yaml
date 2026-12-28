@@ -11,3 +11,21 @@ spring:
 
 technology-service:
   base-url: ${TECHNOLOGY_BASE_URL:http://localhost:8081}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      technology:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 25s
+        permitted-number-of-calls-in-half-open-state: 3
+        ignore-exceptions:
+          - com.reactive.bootcamp.capacity.domain.exceptions.BusinessException
+  bulkhead:
+    instances:
+      technology:
+        max-concurrent-calls: 10
+        max-wait-duration: 0

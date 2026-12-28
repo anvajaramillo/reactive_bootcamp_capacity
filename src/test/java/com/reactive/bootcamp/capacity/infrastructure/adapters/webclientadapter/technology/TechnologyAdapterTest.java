@@ -3,6 +3,8 @@ package com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.
 import com.reactive.bootcamp.capacity.domain.enums.TechnicalMessage;
 import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
 import com.reactive.bootcamp.capacity.domain.exceptions.TechnicalException;
+import io.github.resilience4j.bulkhead.Bulkhead;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.config.TechnologyResilienceConfig.TECHNOLOGY_INSTANCE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -101,7 +104,8 @@ class TechnologyAdapterTest {
     }
 
     private TechnologyAdapter createAdapter(ExchangeFunction exchangeFunction) {
-        return new TechnologyAdapter(WebClient.builder().exchangeFunction(exchangeFunction).build());
+        return new TechnologyAdapter(WebClient.builder().exchangeFunction(exchangeFunction).build(),
+                CircuitBreaker.ofDefaults(TECHNOLOGY_INSTANCE), Bulkhead.ofDefaults(TECHNOLOGY_INSTANCE));
     }
 
     private ClientResponse createErrorResponse(HttpStatus status, String param, String message) {

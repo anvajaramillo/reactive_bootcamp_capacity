@@ -12,11 +12,12 @@ import reactor.core.publisher.Mono;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.constant.EntryPointConstants.X_MESSAGE_ID;
+
 @Component
 @RequiredArgsConstructor
 public class RequestHelper {
 
-    private static final String X_MESSAGE_ID = "x-message-id";
     private static final String BODY_REQUIRED = "Request body is required";
 
     private final Validator validator;

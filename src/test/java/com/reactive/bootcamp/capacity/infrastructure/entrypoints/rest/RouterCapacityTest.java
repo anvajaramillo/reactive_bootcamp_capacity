@@ -61,11 +61,10 @@ class RouterCapacityTest {
         postCapacity(request)
                 .expectStatus().isCreated()
                 .expectBody()
-                .jsonPath("$.code").isEqualTo("201")
-                .jsonPath("$.data.id").isEqualTo(1)
-                .jsonPath("$.data.name").isEqualTo("Backend")
-                .jsonPath("$.data.description").isEqualTo("Backend development")
-                .jsonPath("$.data.technologyIds.length()").isEqualTo(3)
+                .jsonPath("$.id").isEqualTo(1)
+                .jsonPath("$.name").isEqualTo("Backend")
+                .jsonPath("$.description").isEqualTo("Backend development")
+                .jsonPath("$.technologyIds.length()").isEqualTo(3)
                 .jsonPath("$.errors").doesNotExist();
     }
 
@@ -76,11 +75,10 @@ class RouterCapacityTest {
         postCapacity(request)
                 .expectStatus().isBadRequest()
                 .expectBody()
-                .jsonPath("$.code").isEqualTo("400")
                 .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo(400)
                 .jsonPath("$.errors[0].param").isEqualTo(param)
-                .jsonPath("$.errors[0].message").isEqualTo(message)
-                .jsonPath("$.data").doesNotExist();
+                .jsonPath("$.errors[0].message").isEqualTo(message);
 
         verifyNoInteractions(capacityServicePort);
     }

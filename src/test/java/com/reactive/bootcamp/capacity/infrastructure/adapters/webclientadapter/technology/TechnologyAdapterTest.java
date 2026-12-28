@@ -107,8 +107,8 @@ class TechnologyAdapterTest {
     private ClientResponse createErrorResponse(HttpStatus status, String param, String message) {
         return ClientResponse.create(status)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                .body("{\"code\":\"%d\",\"errors\":[{\"code\":\"%d\",\"param\":\"%s\",\"message\":\"%s\"}]}"
-                        .formatted(status.value(), status.value(), param, message))
+                .body("{\"errors\":[{\"code\":%d,\"param\":\"%s\",\"message\":\"%s\"}]}"
+                        .formatted(status.value(), param, message))
                 .build();
     }
 

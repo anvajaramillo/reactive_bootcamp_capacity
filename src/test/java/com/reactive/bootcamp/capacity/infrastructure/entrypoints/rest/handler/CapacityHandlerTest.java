@@ -67,13 +67,8 @@ class CapacityHandlerTest {
         StepVerifier.create(capacityHandler.registerCapacity(request))
                 .assertNext(response -> {
                     EntityResponse<?> entityResponse = assertInstanceOf(EntityResponse.class, response);
-                    APIResponse<?> body = assertInstanceOf(APIResponse.class, entityResponse.entity());
                     assertEquals(HttpStatus.CREATED, response.statusCode());
-                    assertEquals("201", body.code());
-                    assertEquals("Resource created successfully", body.message());
-                    assertNotNull(body.date());
-                    assertEquals(CAPACITY_RESPONSE, body.data());
-                    assertNull(body.errors());
+                    assertEquals(CAPACITY_RESPONSE, entityResponse.entity());
                 })
                 .verifyComplete();
     }
@@ -88,11 +83,10 @@ class CapacityHandlerTest {
         StepVerifier.create(capacityHandler.registerCapacity(request))
                 .assertNext(response -> {
                     EntityResponse<?> entityResponse = assertInstanceOf(EntityResponse.class, response);
-                    APIResponse<?> body = assertInstanceOf(APIResponse.class, entityResponse.entity());
+                    APIResponse body = assertInstanceOf(APIResponse.class, entityResponse.entity());
                     assertEquals(HttpStatus.BAD_REQUEST, response.statusCode());
-                    assertNull(body.data());
                     assertEquals(List.of(new ErrorDTO(
-                            "400", "technologyId", "One or more technologies do not exist")), body.errors());
+                            400, "technologyId", "One or more technologies do not exist")), body.errors());
                 })
                 .verifyComplete();
     }

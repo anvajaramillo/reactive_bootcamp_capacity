@@ -8,3 +8,6 @@ spring:
     url: ${DB_URL:db_url}
     username: ${DB_USERNAME:db_user}
     password: ${DB_PASSWORD:db_pass}
+
+technology-service:
+  base-url: ${TECHNOLOGY_BASE_URL:http://localhost:8081}

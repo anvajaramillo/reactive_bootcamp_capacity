@@ -1,0 +1,18 @@
+package com.reactive.bootcamp.capacity.application.config;
+
+import com.reactive.bootcamp.capacity.domain.api.CapacityServicePort;
+import com.reactive.bootcamp.capacity.domain.spi.CapacityPersistencePort;
+import com.reactive.bootcamp.capacity.domain.spi.TechnologyGateway;
+import com.reactive.bootcamp.capacity.domain.usecase.CapacityUseCase;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class UseCasesConfig {
+
+    @Bean
+    public CapacityServicePort capacityServicePort(CapacityPersistencePort capacityPersistencePort,
+                                                   TechnologyGateway technologyGateway) {
+        return new CapacityUseCase(capacityPersistencePort, technologyGateway);
+    }
+}

@@ -1,0 +1,125 @@
+package com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology;
+
+import com.reactive.bootcamp.capacity.domain.enums.TechnicalMessage;
+import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
+import com.reactive.bootcamp.capacity.domain.exceptions.TechnicalException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
+import org.springframework.web.reactive.function.client.ExchangeStrategies;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+import java.net.ConnectException;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+class TechnologyAdapterTest {
+
+    private static final Long CAPACITY_ID = 1L;
+    private static final List<Long> TECHNOLOGY_IDS = List.of(4L, 6L, 7L);
+    private static final String EXPECTED_BODY = "{\"technologyCapacities\":["
+            + "{\"technologyId\":4,\"capacityId\":1},"
+            + "{\"technologyId\":6,\"capacityId\":1},"
+            + "{\"technologyId\":7,\"capacityId\":1}]}";
+
+    @Test
+    void shouldSendAllTechnologiesInOneRequest() {
+        AtomicReference<ClientRequest> sentRequest = new AtomicReference<>();
+        TechnologyAdapter technologyAdapter = createAdapter(request -> {
+            sentRequest.set(request);
+            return Mono.just(ClientResponse.create(HttpStatus.CREATED).build());
+        });
+
+        StepVerifier.create(technologyAdapter.associateTechnologies(CAPACITY_ID, TECHNOLOGY_IDS))
+                .verifyComplete();
+
+        assertEquals(HttpMethod.POST, sentRequest.get().method());
+        assertEquals("/technologies/capacities", sentRequest.get().url().getPath());
+        StepVerifier.create(readBody(sentRequest.get()))
+                .expectNext(EXPECTED_BODY)
+                .verifyComplete();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("technologyErrors")
+    void shouldReturnBusinessExceptionWithTechnologyMessage(HttpStatus status, TechnicalMessage technicalMessage,
+                                                            String param, String message) {
+        TechnologyAdapter technologyAdapter = createAdapter(
+                request -> Mono.just(createErrorResponse(status, param, message)));
+
+        StepVerifier.create(technologyAdapter.associateTechnologies(CAPACITY_ID, TECHNOLOGY_IDS))
+                .expectErrorSatisfies(error -> {
+                    BusinessException exception = assertInstanceOf(BusinessException.class, error);
+                    assertEquals(technicalMessage, exception.getTechnicalMessage());
+                    assertEquals(message, exception.getMessage());
+                    assertEquals(param, exception.getParam());
+                })
+                .verify();
+    }
+
+    @Test
+    void shouldReturnTechnicalExceptionWhenTechnologyFails() {
+        TechnologyAdapter technologyAdapter = createAdapter(
+                request -> Mono.just(ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build()));
+
+        StepVerifier.create(technologyAdapter.associateTechnologies(CAPACITY_ID, TECHNOLOGY_IDS))
+                .expectErrorSatisfies(this::assertTechnicalException)
+                .verify();
+    }
+
+    @Test
+    void shouldReturnTechnicalExceptionWhenTechnologyIsUnavailable() {
+        TechnologyAdapter technologyAdapter = createAdapter(
+                request -> Mono.error(new ConnectException("Connection refused")));
+
+        StepVerifier.create(technologyAdapter.associateTechnologies(CAPACITY_ID, TECHNOLOGY_IDS))
+                .expectErrorSatisfies(this::assertTechnicalException)
+                .verify();
+    }
+
+    private static Stream<Arguments> technologyErrors() {
+        return Stream.of(
+                arguments(HttpStatus.BAD_REQUEST, TechnicalMessage.INVALID_PARAMETERS,
+                        "technologyCapacities", "Each capacity must have between 3 and 20 technologies"),
+                arguments(HttpStatus.CONFLICT, TechnicalMessage.ALREADY_EXISTS,
+                        "technologyId", "Technology is already associated with the capacity"));
+    }
+
+    private TechnologyAdapter createAdapter(ExchangeFunction exchangeFunction) {
+        return new TechnologyAdapter(WebClient.builder().exchangeFunction(exchangeFunction).build());
+    }
+
+    private ClientResponse createErrorResponse(HttpStatus status, String param, String message) {
+        return ClientResponse.create(status)
+                .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                .body("{\"code\":\"%d\",\"errors\":[{\"code\":\"%d\",\"param\":\"%s\",\"message\":\"%s\"}]}"
+                        .formatted(status.value(), status.value(), param, message))
+                .build();
+    }
+
+    private Mono<String> readBody(ClientRequest request) {
+        MockClientHttpRequest httpRequest = new MockClientHttpRequest(request.method(), request.url());
+        return request.writeTo(httpRequest, ExchangeStrategies.withDefaults())
+                .then(Mono.defer(httpRequest::getBodyAsString));
+    }
+
+    private void assertTechnicalException(Throwable error) {
+        TechnicalException exception = assertInstanceOf(TechnicalException.class, error);
+        assertEquals(TechnicalMessage.INTERNAL_ERROR, exception.getTechnicalMessage());
+    }
+}

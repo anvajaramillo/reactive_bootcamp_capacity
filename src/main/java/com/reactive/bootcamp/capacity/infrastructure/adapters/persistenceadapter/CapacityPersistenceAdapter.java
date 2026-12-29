@@ -21,6 +21,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
+import java.util.Set;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -62,6 +64,13 @@ public class CapacityPersistenceAdapter implements CapacityPersistencePort {
                 .map(entities -> new PageModel<>(
                         entities.map(capacityEntityMapper::toModel).getContent(),
                         page, size, entities.getTotalElements()))
+                .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
+                        ex, TechnicalMessage.INTERNAL_ERROR));
+    }
+
+    @Override
+    public Mono<Long> countByIds(Set<Long> ids) {
+        return capacityRepository.countByIdIn(ids)
                 .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
                         ex, TechnicalMessage.INTERNAL_ERROR));
     }

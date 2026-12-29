@@ -1,0 +1,33 @@
+package com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.entity.builder;
+
+import com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.entity.CapacityBootcampEntity;
+
+public class CapacityBootcampEntityBuilder {
+
+    private Long id = 1L;
+    private Long capacityId = 1L;
+    private Long bootcampId = 1L;
+
+    public static CapacityBootcampEntityBuilder aCapacityBootcampEntity() {
+        return new CapacityBootcampEntityBuilder();
+    }
+
+    public CapacityBootcampEntityBuilder withId(Long id) {
+        this.id = id;
+        return this;
+    }
+
+    public CapacityBootcampEntityBuilder withCapacityId(Long capacityId) {
+        this.capacityId = capacityId;
+        return this;
+    }
+
+    public CapacityBootcampEntityBuilder withBootcampId(Long bootcampId) {
+        this.bootcampId = bootcampId;
+        return this;
+    }
+
+    public CapacityBootcampEntity build() {
+        return new CapacityBootcampEntity(id, capacityId, bootcampId);
+    }
+}

@@ -15,6 +15,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RequiredArgsConstructor
 public class CapacityUseCase implements CapacityServicePort {
@@ -34,6 +35,11 @@ public class CapacityUseCase implements CapacityServicePort {
         return capacityPersistencePort.findPage(page, size, sortBy, direction)
                 .flatMap(capacities -> addTechnologies(capacities.content())
                         .map(details -> new PageModel<>(details, page, size, capacities.totalElements())));
+    }
+
+    @Override
+    public Mono<Long> countByIds(Set<Long> ids) {
+        return capacityPersistencePort.countByIds(ids);
     }
 
     private Mono<Capacity> associateTechnologies(Capacity savedCapacity, List<Long> technologyIds) {

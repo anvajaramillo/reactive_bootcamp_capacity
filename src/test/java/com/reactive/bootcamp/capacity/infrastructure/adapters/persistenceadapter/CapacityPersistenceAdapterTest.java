@@ -31,6 +31,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -63,6 +64,7 @@ class CapacityPersistenceAdapterTest {
             .withSize(SIZE)
             .withTotalElements(TOTAL_ELEMENTS)
             .build();
+    private static final Set<Long> CAPACITY_IDS = Set.of(CAPACITY_ID);
 
     @Mock
     private CapacityRepository capacityRepository;
@@ -160,6 +162,24 @@ class CapacityPersistenceAdapterTest {
 
         StepVerifier.create(capacityPersistenceAdapter.findPage(
                         PAGE, SIZE, CapacitySortField.NAME, SortDirection.ASC))
+                .expectErrorSatisfies(this::assertTechnicalException)
+                .verify();
+    }
+
+    @Test
+    void shouldReturnNumberOfExistingCapacities() {
+        when(capacityRepository.countByIdIn(CAPACITY_IDS)).thenReturn(Mono.just(1L));
+
+        StepVerifier.create(capacityPersistenceAdapter.countByIds(CAPACITY_IDS))
+                .expectNext(1L)
+                .verifyComplete();
+    }
+
+    @Test
+    void shouldReturnTechnicalExceptionWhenCountFails() {
+        when(capacityRepository.countByIdIn(CAPACITY_IDS)).thenReturn(Mono.error(DATABASE_ERROR));
+
+        StepVerifier.create(capacityPersistenceAdapter.countByIds(CAPACITY_IDS))
                 .expectErrorSatisfies(this::assertTechnicalException)
                 .verify();
     }

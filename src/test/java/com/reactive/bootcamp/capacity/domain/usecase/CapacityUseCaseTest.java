@@ -22,6 +22,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.Set;
 
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityBuilder.aCapacity;
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityDetailBuilder.aCapacityDetail;
@@ -65,6 +66,7 @@ class CapacityUseCaseTest {
             .withContent(List.of(OTHER_CAPACITY, SAVED_CAPACITY))
             .build();
     private static final PageModel<Capacity> EMPTY_PAGE = PageModelBuilder.<Capacity>aPageModel().build();
+    private static final Set<Long> CAPACITY_IDS = Set.of(CAPACITY_ID, OTHER_CAPACITY_ID);
 
     @Mock
     private CapacityPersistencePort capacityPersistencePort;
@@ -165,6 +167,15 @@ class CapacityUseCaseTest {
         StepVerifier.create(listCapacities())
                 .expectErrorMatches(error -> error == TECHNICAL_ERROR)
                 .verify();
+    }
+
+    @Test
+    void shouldReturnNumberOfExistingCapacities() {
+        when(capacityPersistencePort.countByIds(CAPACITY_IDS)).thenReturn(Mono.just(2L));
+
+        StepVerifier.create(capacityUseCase.countByIds(CAPACITY_IDS))
+                .expectNext(2L)
+                .verifyComplete();
     }
 
     private void mockPage(PageModel<Capacity> page) {

@@ -1,0 +1,39 @@
+package com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter;
+
+import com.reactive.bootcamp.capacity.domain.enums.TechnicalMessage;
+import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
+import com.reactive.bootcamp.capacity.domain.exceptions.TechnicalException;
+import com.reactive.bootcamp.capacity.domain.model.CapacityBootcamp;
+import com.reactive.bootcamp.capacity.domain.spi.CapacityBootcampPersistencePort;
+import com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.mapper.CapacityBootcampEntityMapper;
+import com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.repository.CapacityBootcampRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Flux;
+
+import java.util.List;
+
+@Component
+@RequiredArgsConstructor
+public class CapacityBootcampPersistenceAdapter implements CapacityBootcampPersistencePort {
+
+    private static final String CAPACITY_ID_PARAM = "capacityId";
+    private static final String RELATION_ALREADY_EXISTS = "Capacity is already associated with the bootcamp";
+
+    private final CapacityBootcampRepository capacityBootcampRepository;
+    private final CapacityBootcampEntityMapper capacityBootcampEntityMapper;
+
+    @Override
+    @Transactional
+    public Flux<CapacityBootcamp> saveAll(List<CapacityBootcamp> capacityBootcamps) {
+        return capacityBootcampRepository.saveAll(capacityBootcampEntityMapper.toEntities(capacityBootcamps))
+                .map(capacityBootcampEntityMapper::toModel)
+                .onErrorMap(DuplicateKeyException.class, ex -> new BusinessException(
+                        TechnicalMessage.ALREADY_EXISTS, RELATION_ALREADY_EXISTS, CAPACITY_ID_PARAM))
+                .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
+                        ex, TechnicalMessage.INTERNAL_ERROR));
+    }
+}

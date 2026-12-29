@@ -11,5 +11,6 @@ public interface CapacityEntityMapper {
     @Mapping(target = "technologyIds", ignore = true)
     Capacity toModel(CapacityEntity entity);
 
+    @Mapping(target = "technologyCount", expression = "java(capacity.technologyIds().size())")
     CapacityEntity toEntity(Capacity capacity);
 }

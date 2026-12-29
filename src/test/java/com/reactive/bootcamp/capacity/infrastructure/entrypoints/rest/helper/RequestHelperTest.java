@@ -23,6 +23,8 @@ class RequestHelperTest {
     private static final String MESSAGE_ID = "test-001";
     private static final CapacityRequest VALID_REQUEST = aCapacityRequest().build();
     private static final CapacityRequest INVALID_REQUEST = aCapacityRequest().withName("").build();
+    private static final String QUERY_PARAM = "page";
+    private static final int DEFAULT_VALUE = 0;
 
     private final RequestHelper requestHelper = new RequestHelper(
             Validation.buildDefaultValidatorFactory().getValidator());
@@ -87,5 +89,29 @@ class RequestHelperTest {
         String messageId = requestHelper.getMessageId(request);
 
         assertDoesNotThrow(() -> UUID.fromString(messageId));
+    }
+
+    @Test
+    void shouldReturnQueryParamAsNumber() {
+        MockServerRequest request = MockServerRequest.builder().queryParam(QUERY_PARAM, "2").build();
+
+        assertEquals(2, requestHelper.getQueryInt(request, QUERY_PARAM, DEFAULT_VALUE));
+    }
+
+    @Test
+    void shouldReturnDefaultValueWhenQueryParamIsMissing() {
+        MockServerRequest request = MockServerRequest.builder().build();
+
+        assertEquals(DEFAULT_VALUE, requestHelper.getQueryInt(request, QUERY_PARAM, DEFAULT_VALUE));
+    }
+
+    @Test
+    void shouldThrowExceptionWhenQueryParamIsNotANumber() {
+        MockServerRequest request = MockServerRequest.builder().queryParam(QUERY_PARAM, "abc").build();
+
+        ServerWebInputException exception = assertThrows(ServerWebInputException.class,
+                () -> requestHelper.getQueryInt(request, QUERY_PARAM, DEFAULT_VALUE));
+
+        assertEquals("page must be a number", exception.getReason());
     }
 }

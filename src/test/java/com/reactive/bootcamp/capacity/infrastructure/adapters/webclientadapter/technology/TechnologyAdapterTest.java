@@ -3,12 +3,17 @@ package com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.
 import com.reactive.bootcamp.capacity.domain.enums.TechnicalMessage;
 import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
 import com.reactive.bootcamp.capacity.domain.exceptions.TechnicalException;
+import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.mapper.CapacityTechnologiesMapper;
 import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mapstruct.factory.Mappers;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -26,6 +31,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityTechnologiesBuilder.aCapacityTechnologies;
 import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.config.TechnologyResilienceConfig.TECHNOLOGY_INSTANCE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -39,6 +45,11 @@ class TechnologyAdapterTest {
             + "{\"technologyId\":4,\"capacityId\":1},"
             + "{\"technologyId\":6,\"capacityId\":1},"
             + "{\"technologyId\":7,\"capacityId\":1}]}";
+    private static final List<Long> CAPACITY_IDS = List.of(1L, 2L);
+    private static final String TECHNOLOGIES_BODY = "["
+            + "{\"capacityId\":1,\"technologies\":[{\"id\":1,\"name\":\"Java\",\"description\":\"Language\"}]},"
+            + "{\"capacityId\":2,\"technologies\":[{\"id\":1,\"name\":\"Java\",\"description\":\"Language\"}]}]";
+    private static final RetryConfig SINGLE_ATTEMPT = RetryConfig.custom().maxAttempts(1).build();
 
     @Test
     void shouldSendAllTechnologiesInOneRequest() {
@@ -95,6 +106,35 @@ class TechnologyAdapterTest {
                 .verify();
     }
 
+    @Test
+    void shouldReturnTechnologiesOfAllCapacitiesInOneRequest() {
+        AtomicReference<ClientRequest> sentRequest = new AtomicReference<>();
+        TechnologyAdapter technologyAdapter = createAdapter(request -> {
+            sentRequest.set(request);
+            return Mono.just(createJsonResponse(HttpStatus.OK, TECHNOLOGIES_BODY));
+        });
+
+        StepVerifier.create(technologyAdapter.findTechnologiesByCapacityIds(CAPACITY_IDS))
+                .expectNext(aCapacityTechnologies().build())
+                .expectNext(aCapacityTechnologies().withCapacityId(2L).build())
+                .verifyComplete();
+
+        assertEquals(HttpMethod.GET, sentRequest.get().method());
+        assertEquals("/technologies/capacities", sentRequest.get().url().getPath());
+        assertEquals("capacityIds=1,2", sentRequest.get().url().getQuery());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"BAD_REQUEST", "INTERNAL_SERVER_ERROR"})
+    void shouldReturnTechnicalExceptionWhenTechnologiesCannotBeRead(HttpStatus status) {
+        TechnologyAdapter technologyAdapter = createAdapter(
+                request -> Mono.just(ClientResponse.create(status).build()));
+
+        StepVerifier.create(technologyAdapter.findTechnologiesByCapacityIds(CAPACITY_IDS))
+                .expectErrorSatisfies(this::assertTechnicalException)
+                .verify();
+    }
+
     private static Stream<Arguments> technologyErrors() {
         return Stream.of(
                 arguments(HttpStatus.BAD_REQUEST, TechnicalMessage.INVALID_PARAMETERS,
@@ -105,14 +145,19 @@ class TechnologyAdapterTest {
 
     private TechnologyAdapter createAdapter(ExchangeFunction exchangeFunction) {
         return new TechnologyAdapter(WebClient.builder().exchangeFunction(exchangeFunction).build(),
-                CircuitBreaker.ofDefaults(TECHNOLOGY_INSTANCE), Bulkhead.ofDefaults(TECHNOLOGY_INSTANCE));
+                CircuitBreaker.ofDefaults(TECHNOLOGY_INSTANCE), Bulkhead.ofDefaults(TECHNOLOGY_INSTANCE),
+                Retry.of(TECHNOLOGY_INSTANCE, SINGLE_ATTEMPT), Mappers.getMapper(CapacityTechnologiesMapper.class));
     }
 
     private ClientResponse createErrorResponse(HttpStatus status, String param, String message) {
+        return createJsonResponse(status, "{\"errors\":[{\"code\":%d,\"param\":\"%s\",\"message\":\"%s\"}]}"
+                .formatted(status.value(), param, message));
+    }
+
+    private ClientResponse createJsonResponse(HttpStatus status, String body) {
         return ClientResponse.create(status)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                .body("{\"errors\":[{\"code\":%d,\"param\":\"%s\",\"message\":\"%s\"}]}"
-                        .formatted(status.value(), param, message))
+                .body(body)
                 .build();
     }
 

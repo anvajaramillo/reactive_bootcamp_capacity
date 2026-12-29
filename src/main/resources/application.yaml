@@ -29,3 +29,12 @@ resilience4j:
       technology:
         max-concurrent-calls: 10
         max-wait-duration: 0
+  retry:
+    instances:
+      technology:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.web.reactive.function.client.WebClientRequestException

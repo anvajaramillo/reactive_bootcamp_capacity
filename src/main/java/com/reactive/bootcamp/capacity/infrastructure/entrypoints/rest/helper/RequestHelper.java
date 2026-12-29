@@ -19,6 +19,7 @@ import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.con
 public class RequestHelper {
 
     private static final String BODY_REQUIRED = "Request body is required";
+    private static final String INVALID_NUMBER = "%s must be a number";
 
     private final Validator validator;
 
@@ -38,5 +39,15 @@ public class RequestHelper {
     public String getMessageId(ServerRequest request) {
         String messageId = request.headers().firstHeader(X_MESSAGE_ID);
         return messageId != null ? messageId : UUID.randomUUID().toString();
+    }
+
+    public int getQueryInt(ServerRequest request, String param, int defaultValue) {
+        try {
+            return request.queryParam(param)
+                    .map(Integer::parseInt)
+                    .orElse(defaultValue);
+        } catch (NumberFormatException ex) {
+            throw new ServerWebInputException(INVALID_NUMBER.formatted(param));
+        }
     }
 }

@@ -2,29 +2,41 @@ package com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.
 
 import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
 import com.reactive.bootcamp.capacity.domain.exceptions.TechnicalException;
+import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.mapper.CapacityTechnologiesMapper;
 import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.bulkhead.BulkheadConfig;
 import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.net.ConnectException;
+import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 
+import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityTechnologiesBuilder.aCapacityTechnologies;
 import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.config.TechnologyResilienceConfig.TECHNOLOGY_INSTANCE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -48,6 +60,18 @@ class TechnologyAdapterResilienceTest {
             .minimumNumberOfCalls(MINIMUM_CALLS)
             .ignoreExceptions(BusinessException.class)
             .build();
+    private static final int MAX_ATTEMPTS = 3;
+    private static final RetryConfig RETRY_CONFIG = RetryConfig.custom()
+            .maxAttempts(MAX_ATTEMPTS)
+            .waitDuration(Duration.ofMillis(1))
+            .retryExceptions(WebClientRequestException.class)
+            .build();
+    private static final WebClientRequestException CONNECTION_ERROR = new WebClientRequestException(
+            new ConnectException("Connection refused"), HttpMethod.GET,
+            URI.create("/technologies/capacities"), HttpHeaders.EMPTY);
+    private static final List<Long> CAPACITY_IDS = List.of(CAPACITY_ID);
+    private static final String TECHNOLOGIES_BODY =
+            "[{\"capacityId\":1,\"technologies\":[{\"id\":1,\"name\":\"Java\"}]}]";
     private static final String ERROR_BODY = "{\"errors\":[{\"param\":\"technologyId\",\"message\":\"error\"}]}";
 
     @Mock
@@ -62,7 +86,8 @@ class TechnologyAdapterResilienceTest {
         circuitBreaker = CircuitBreaker.of(TECHNOLOGY_INSTANCE, CIRCUIT_BREAKER_CONFIG);
         bulkhead = Bulkhead.of(TECHNOLOGY_INSTANCE, BULKHEAD_CONFIG);
         technologyAdapter = new TechnologyAdapter(
-                WebClient.builder().exchangeFunction(exchangeFunction).build(), circuitBreaker, bulkhead);
+                WebClient.builder().exchangeFunction(exchangeFunction).build(), circuitBreaker, bulkhead,
+                Retry.of(TECHNOLOGY_INSTANCE, RETRY_CONFIG), Mappers.getMapper(CapacityTechnologiesMapper.class));
     }
 
     @Test
@@ -125,11 +150,77 @@ class TechnologyAdapterResilienceTest {
         assertEquals(0, circuitBreaker.getMetrics().getNumberOfFailedCalls());
     }
 
+    @Test
+    void shouldRetryUntilTechnologyIsAvailable() {
+        when(exchangeFunction.exchange(any()))
+                .thenReturn(Mono.error(CONNECTION_ERROR), Mono.error(CONNECTION_ERROR),
+                        Mono.just(createResponse(HttpStatus.OK, TECHNOLOGIES_BODY)));
+
+        StepVerifier.create(technologyAdapter.findTechnologiesByCapacityIds(CAPACITY_IDS))
+                .expectNext(aCapacityTechnologies().build())
+                .verifyComplete();
+
+        verify(exchangeFunction, times(MAX_ATTEMPTS)).exchange(any());
+    }
+
+    @Test
+    void shouldStopRetryingAfterMaxAttempts() {
+        when(exchangeFunction.exchange(any())).thenReturn(Mono.error(CONNECTION_ERROR));
+
+        assertTechnologiesCannotBeRead(WebClientRequestException.class);
+
+        assertEquals(MAX_ATTEMPTS, circuitBreaker.getMetrics().getNumberOfFailedCalls());
+        verify(exchangeFunction, times(MAX_ATTEMPTS)).exchange(any());
+    }
+
+    @Test
+    void shouldNotRetryWhenTechnologyRespondsWithError() {
+        mockTechnologyResponse(HttpStatus.INTERNAL_SERVER_ERROR);
+
+        assertTechnologiesCannotBeRead(WebClientResponseException.InternalServerError.class);
+
+        verify(exchangeFunction, times(1)).exchange(any());
+    }
+
+    @Test
+    void shouldNotRetryWhenCircuitBreakerIsOpen() {
+        circuitBreaker.transitionToOpenState();
+
+        assertTechnologiesCannotBeRead(CallNotPermittedException.class);
+
+        verifyNoInteractions(exchangeFunction);
+    }
+
+    @Test
+    void shouldNotRetryWhenAssociatingTechnologies() {
+        when(exchangeFunction.exchange(any())).thenReturn(Mono.error(CONNECTION_ERROR));
+
+        assertCallsFail(1, TechnicalException.class);
+
+        verify(exchangeFunction, times(1)).exchange(any());
+    }
+
     private void mockTechnologyResponse(HttpStatus status) {
-        when(exchangeFunction.exchange(any())).thenAnswer(invocation -> Mono.just(ClientResponse.create(status)
+        when(exchangeFunction.exchange(any()))
+                .thenAnswer(invocation -> Mono.just(createResponse(status, ERROR_BODY)));
+    }
+
+    private ClientResponse createResponse(HttpStatus status, String body) {
+        return ClientResponse.create(status)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                .body(ERROR_BODY)
-                .build()));
+                .body(body)
+                .build();
+    }
+
+    private void assertTechnologiesCannotBeRead(Class<? extends Throwable> expectedCause) {
+        StepVerifier.create(technologyAdapter.findTechnologiesByCapacityIds(CAPACITY_IDS))
+                .expectErrorSatisfies(error -> assertTechnicalException(error, expectedCause))
+                .verify();
+    }
+
+    private void assertTechnicalException(Throwable error, Class<? extends Throwable> expectedCause) {
+        assertInstanceOf(TechnicalException.class, error);
+        assertInstanceOf(expectedCause, error.getCause());
     }
 
     private void assertCallsFail(int calls, Class<? extends Throwable> expectedError) {
@@ -142,10 +233,7 @@ class TechnologyAdapterResilienceTest {
 
     private void assertCallIsRejected(Class<? extends Throwable> expectedCause) {
         StepVerifier.create(technologyAdapter.associateTechnologies(CAPACITY_ID, TECHNOLOGY_IDS))
-                .expectErrorSatisfies(error -> {
-                    assertInstanceOf(TechnicalException.class, error);
-                    assertInstanceOf(expectedCause, error.getCause());
-                })
+                .expectErrorSatisfies(error -> assertTechnicalException(error, expectedCause))
                 .verify();
 
         verifyNoInteractions(exchangeFunction);

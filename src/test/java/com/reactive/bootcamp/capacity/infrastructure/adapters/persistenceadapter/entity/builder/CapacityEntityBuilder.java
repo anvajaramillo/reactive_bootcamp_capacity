@@ -7,6 +7,7 @@ public class CapacityEntityBuilder {
     private Long id = 1L;
     private String name = "Backend";
     private String description = "Backend development";
+    private Integer technologyCount = 3;
 
     public static CapacityEntityBuilder aCapacityEntity() {
         return new CapacityEntityBuilder();
@@ -27,7 +28,12 @@ public class CapacityEntityBuilder {
         return this;
     }
 
+    public CapacityEntityBuilder withTechnologyCount(Integer technologyCount) {
+        this.technologyCount = technologyCount;
+        return this;
+    }
+
     public CapacityEntity build() {
-        return new CapacityEntity(id, name, description);
+        return new CapacityEntity(id, name, description, technologyCount);
     }
 }

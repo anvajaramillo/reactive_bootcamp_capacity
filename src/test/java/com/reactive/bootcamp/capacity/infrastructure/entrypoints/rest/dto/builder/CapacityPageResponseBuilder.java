@@ -1,11 +1,11 @@
-package com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder;
+package com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder;
 
-import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.CapacityDetailResponse;
-import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.CapacityPageResponse;
+import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityDetailResponse;
+import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityPageResponse;
 
 import java.util.List;
 
-import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.CapacityDetailResponseBuilder.aCapacityDetailResponse;
+import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityDetailResponseBuilder.aCapacityDetailResponse;
 
 public class CapacityPageResponseBuilder {
 

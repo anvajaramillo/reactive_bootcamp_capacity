@@ -1,6 +1,6 @@
 package com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest;
 
-import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.CapacityPageResponse;
+import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityPageResponse;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityRequest;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityResponse;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.handler.CapacityHandler;

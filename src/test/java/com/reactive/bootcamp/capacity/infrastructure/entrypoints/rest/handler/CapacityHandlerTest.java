@@ -10,7 +10,7 @@ import com.reactive.bootcamp.capacity.domain.model.Capacity;
 import com.reactive.bootcamp.capacity.domain.model.CapacityDetail;
 import com.reactive.bootcamp.capacity.domain.model.PageModel;
 import com.reactive.bootcamp.capacity.domain.model.builder.PageModelBuilder;
-import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.CapacityPageResponse;
+import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityPageResponse;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityRequest;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityResponse;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.helper.RequestHelper;
@@ -36,13 +36,11 @@ import java.util.List;
 
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityBuilder.aCapacity;
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityDetailBuilder.aCapacityDetail;
-import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.CapacityPageResponseBuilder.aCapacityPageResponse;
+import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityPageResponseBuilder.aCapacityPageResponse;
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityRequestBuilder.aCapacityRequest;
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityResponseBuilder.aCapacityResponse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 

@@ -1,4 +1,4 @@
-package com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto;
+package com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto;
 
 import java.util.List;
 

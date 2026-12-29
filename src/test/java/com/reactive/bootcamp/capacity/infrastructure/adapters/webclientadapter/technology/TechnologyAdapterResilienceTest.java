@@ -30,6 +30,7 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.net.ConnectException;
 import java.net.URI;
@@ -38,6 +39,8 @@ import java.util.List;
 
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityTechnologiesBuilder.aCapacityTechnologies;
 import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.config.TechnologyResilienceConfig.TECHNOLOGY_INSTANCE;
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.CapacityTechnologiesResponseBuilder.aCapacityTechnologiesResponse;
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.TechnologyErrorResponseBuilder.aTechnologyErrorResponse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,6 +52,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TechnologyAdapterResilienceTest {
 
+    private static final JsonMapper JSON_MAPPER = new JsonMapper();
     private static final Long CAPACITY_ID = 1L;
     private static final List<Long> TECHNOLOGY_IDS = List.of(4L, 6L, 7L);
     private static final int MAX_CONCURRENT_CALLS = 1;
@@ -70,9 +74,9 @@ class TechnologyAdapterResilienceTest {
             new ConnectException("Connection refused"), HttpMethod.GET,
             URI.create("/technologies/capacities"), HttpHeaders.EMPTY);
     private static final List<Long> CAPACITY_IDS = List.of(CAPACITY_ID);
-    private static final String TECHNOLOGIES_BODY =
-            "[{\"capacityId\":1,\"technologies\":[{\"id\":1,\"name\":\"Java\"}]}]";
-    private static final String ERROR_BODY = "{\"errors\":[{\"param\":\"technologyId\",\"message\":\"error\"}]}";
+    private static final String TECHNOLOGIES_BODY = JSON_MAPPER.writeValueAsString(
+            List.of(aCapacityTechnologiesResponse().build()));
+    private static final String ERROR_BODY = JSON_MAPPER.writeValueAsString(aTechnologyErrorResponse().build());
 
     @Mock
     private ExchangeFunction exchangeFunction;

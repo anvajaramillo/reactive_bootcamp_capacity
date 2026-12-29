@@ -25,6 +25,7 @@ import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.net.ConnectException;
 import java.util.List;
@@ -33,22 +34,30 @@ import java.util.stream.Stream;
 
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityTechnologiesBuilder.aCapacityTechnologies;
 import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.config.TechnologyResilienceConfig.TECHNOLOGY_INSTANCE;
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.CapacityTechnologiesResponseBuilder.aCapacityTechnologiesResponse;
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.ErrorDetailBuilder.anErrorDetail;
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.TechnologyCapacitiesRequestBuilder.aTechnologyCapacitiesRequest;
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.TechnologyCapacityRequestBuilder.aTechnologyCapacityRequest;
+import static com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.builder.TechnologyErrorResponseBuilder.aTechnologyErrorResponse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class TechnologyAdapterTest {
 
+    private static final JsonMapper JSON_MAPPER = new JsonMapper();
     private static final Long CAPACITY_ID = 1L;
     private static final List<Long> TECHNOLOGY_IDS = List.of(4L, 6L, 7L);
-    private static final String EXPECTED_BODY = "{\"technologyCapacities\":["
-            + "{\"technologyId\":4,\"capacityId\":1},"
-            + "{\"technologyId\":6,\"capacityId\":1},"
-            + "{\"technologyId\":7,\"capacityId\":1}]}";
+    private static final String EXPECTED_BODY = JSON_MAPPER.writeValueAsString(aTechnologyCapacitiesRequest()
+            .withTechnologyCapacities(List.of(
+                    aTechnologyCapacityRequest().withTechnologyId(4L).build(),
+                    aTechnologyCapacityRequest().withTechnologyId(6L).build(),
+                    aTechnologyCapacityRequest().withTechnologyId(7L).build()))
+            .build());
     private static final List<Long> CAPACITY_IDS = List.of(1L, 2L);
-    private static final String TECHNOLOGIES_BODY = "["
-            + "{\"capacityId\":1,\"technologies\":[{\"id\":1,\"name\":\"Java\",\"description\":\"Language\"}]},"
-            + "{\"capacityId\":2,\"technologies\":[{\"id\":1,\"name\":\"Java\",\"description\":\"Language\"}]}]";
+    private static final String TECHNOLOGIES_BODY = JSON_MAPPER.writeValueAsString(List.of(
+            aCapacityTechnologiesResponse().build(),
+            aCapacityTechnologiesResponse().withCapacityId(2L).build()));
     private static final RetryConfig SINGLE_ATTEMPT = RetryConfig.custom().maxAttempts(1).build();
 
     @Test
@@ -150,8 +159,9 @@ class TechnologyAdapterTest {
     }
 
     private ClientResponse createErrorResponse(HttpStatus status, String param, String message) {
-        return createJsonResponse(status, "{\"errors\":[{\"code\":%d,\"param\":\"%s\",\"message\":\"%s\"}]}"
-                .formatted(status.value(), param, message));
+        return createJsonResponse(status, JSON_MAPPER.writeValueAsString(aTechnologyErrorResponse()
+                .withErrors(List.of(anErrorDetail().withParam(param).withMessage(message).build()))
+                .build()));
     }
 
     private ClientResponse createJsonResponse(HttpStatus status, String body) {

@@ -4,7 +4,9 @@ import com.reactive.bootcamp.capacity.domain.api.CapacityBootcampServicePort;
 import com.reactive.bootcamp.capacity.domain.enums.TechnicalMessage;
 import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
 import com.reactive.bootcamp.capacity.domain.exceptions.TechnicalException;
+import com.reactive.bootcamp.capacity.domain.model.BootcampCapacities;
 import com.reactive.bootcamp.capacity.domain.model.CapacityBootcamp;
+import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.BootcampCapacitiesResponse;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityBootcampResponse;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityBootcampsRequest;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.helper.RequestHelper;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -24,14 +27,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.reactive.function.server.MockServerRequest;
 import org.springframework.web.reactive.function.server.EntityResponse;
+import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
+import static com.reactive.bootcamp.capacity.domain.model.builder.BootcampCapacitiesBuilder.aBootcampCapacities;
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityBootcampBuilder.aCapacityBootcamp;
+import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.BootcampCapacitiesResponseBuilder.aBootcampCapacitiesResponse;
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityBootcampResponseBuilder.aCapacityBootcampResponse;
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityBootcampsRequestBuilder.aCapacityBootcampsRequest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,6 +60,11 @@ class CapacityBootcampHandlerTest {
             aCapacityBootcampResponse().build());
     private static final TechnicalException TECHNICAL_ERROR = new TechnicalException(
             new IllegalStateException("Connection refused"), TechnicalMessage.INTERNAL_ERROR);
+    private static final String BOOTCAMP_IDS_PARAM = "bootcampIds";
+    private static final Set<Long> BOOTCAMP_IDS = Set.of(1L, 2L);
+    private static final BootcampCapacities BOOTCAMP_CAPACITIES = aBootcampCapacities().build();
+    private static final List<BootcampCapacitiesResponse> CAPACITIES_RESPONSE = List.of(
+            aBootcampCapacitiesResponse().build());
 
     @Mock
     private CapacityBootcampServicePort capacityBootcampServicePort;
@@ -134,6 +146,53 @@ class CapacityBootcampHandlerTest {
                 .verifyComplete();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1,2", "1,2,1"})
+    void shouldReturnOkWithCapacitiesInBody(String bootcampIds) {
+        when(capacityBootcampServicePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.just(BOOTCAMP_CAPACITIES));
+
+        StepVerifier.create(findCapacities(bootcampIds))
+                .assertNext(response -> {
+                    EntityResponse<?> entityResponse = assertInstanceOf(EntityResponse.class, response);
+                    assertEquals(HttpStatus.OK, response.statusCode());
+                    assertEquals(CAPACITIES_RESPONSE, entityResponse.entity());
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void shouldReturnEmptyListWhenBootcampsHaveNoCapacities() {
+        when(capacityBootcampServicePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS)).thenReturn(Flux.empty());
+
+        StepVerifier.create(findCapacities("1,2"))
+                .assertNext(response -> {
+                    EntityResponse<?> entityResponse = assertInstanceOf(EntityResponse.class, response);
+                    assertEquals(HttpStatus.OK, response.statusCode());
+                    assertEquals(List.of(), entityResponse.entity());
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void shouldReturnBadRequestWhenBootcampIdsAreNotNumbers() {
+        StepVerifier.create(findCapacities("1,a"))
+                .expectNextMatches(response -> response.statusCode().equals(HttpStatus.BAD_REQUEST))
+                .verifyComplete();
+
+        verifyNoInteractions(capacityBootcampServicePort);
+    }
+
+    @Test
+    void shouldReturnInternalErrorWhenCapacitiesCannotBeFound() {
+        when(capacityBootcampServicePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.error(TECHNICAL_ERROR));
+
+        StepVerifier.create(findCapacities("1,2"))
+                .expectNextMatches(response -> response.statusCode().equals(HttpStatus.INTERNAL_SERVER_ERROR))
+                .verifyComplete();
+    }
+
     private static Stream<Arguments> businessErrors() {
         return Stream.of(
                 arguments(HttpStatus.BAD_REQUEST, TechnicalMessage.INVALID_PARAMETERS,
@@ -144,5 +203,13 @@ class CapacityBootcampHandlerTest {
 
     private MockServerRequest createRequest(Mono<CapacityBootcampsRequest> body) {
         return MockServerRequest.builder().body(body);
+    }
+
+    private Mono<ServerResponse> findCapacities(String bootcampIds) {
+        MockServerRequest request = MockServerRequest.builder()
+                .queryParam(BOOTCAMP_IDS_PARAM, bootcampIds)
+                .build();
+
+        return capacityBootcampHandler.findCapacitiesByBootcampIds(request);
     }
 }

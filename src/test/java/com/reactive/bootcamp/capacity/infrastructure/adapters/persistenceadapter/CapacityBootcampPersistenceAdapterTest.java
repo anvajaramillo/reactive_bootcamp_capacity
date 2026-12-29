@@ -20,6 +20,7 @@ import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 import java.util.List;
+import java.util.Set;
 
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityBootcampBuilder.aCapacityBootcamp;
 import static com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.entity.builder.CapacityBootcampEntityBuilder.aCapacityBootcampEntity;
@@ -44,6 +45,15 @@ class CapacityBootcampPersistenceAdapterTest {
             aCapacityBootcamp().withId(OTHER_ID).withCapacityId(OTHER_ID).build());
     private static final DataAccessResourceFailureException DATABASE_ERROR =
             new DataAccessResourceFailureException("Connection refused");
+    private static final Set<Long> BOOTCAMP_IDS = Set.of(1L);
+    private static final CapacityBootcampEntity FOUND_ENTITY = aCapacityBootcampEntity()
+            .withCapacityName("Backend")
+            .withCapacityDescription("Backend development")
+            .build();
+    private static final CapacityBootcamp FOUND_RELATION = aCapacityBootcamp()
+            .withCapacityName("Backend")
+            .withCapacityDescription("Backend development")
+            .build();
 
     @Mock
     private CapacityBootcampRepository capacityBootcampRepository;
@@ -84,11 +94,35 @@ class CapacityBootcampPersistenceAdapterTest {
         when(capacityBootcampRepository.saveAll(anyList())).thenReturn(Flux.error(DATABASE_ERROR));
 
         StepVerifier.create(capacityBootcampPersistenceAdapter.saveAll(NEW_RELATIONS))
-                .expectErrorSatisfies(error -> {
-                    TechnicalException exception = assertInstanceOf(TechnicalException.class, error);
-                    assertEquals(TechnicalMessage.INTERNAL_ERROR, exception.getTechnicalMessage());
-                    assertSame(DATABASE_ERROR, exception.getCause());
-                })
+                .expectErrorSatisfies(this::assertTechnicalError)
                 .verify();
     }
+
+    @Test
+    void shouldReturnCapacitiesWithNameAndDescription() {
+        when(capacityBootcampRepository.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.just(FOUND_ENTITY));
+
+        StepVerifier.create(capacityBootcampPersistenceAdapter.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .expectNext(FOUND_RELATION)
+                .verifyComplete();
+    }
+
+    @Test
+    void shouldReturnTechnicalExceptionWhenFindFails() {
+        when(capacityBootcampRepository.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.error(DATABASE_ERROR));
+
+        StepVerifier.create(capacityBootcampPersistenceAdapter.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .expectErrorSatisfies(this::assertTechnicalError)
+                .verify();
+    }
+
+    private void assertTechnicalError(Throwable error) {
+        TechnicalException exception = assertInstanceOf(TechnicalException.class, error);
+        assertEquals(TechnicalMessage.INTERNAL_ERROR, exception.getTechnicalMessage());
+        assertSame(DATABASE_ERROR, exception.getCause());
+    }
+
+
 }

@@ -1,6 +1,7 @@
 package com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest;
 
 import com.reactive.bootcamp.capacity.domain.api.CapacityBootcampServicePort;
+import com.reactive.bootcamp.capacity.domain.model.BootcampCapacities;
 import com.reactive.bootcamp.capacity.domain.model.CapacityBootcamp;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.RouterCapacityBootcamp;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityBootcampRequest;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -26,11 +28,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static com.reactive.bootcamp.capacity.domain.model.builder.BootcampCapacitiesBuilder.aBootcampCapacities;
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityBootcampBuilder.aCapacityBootcamp;
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityBootcampRequestBuilder.aCapacityBootcampRequest;
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityBootcampsRequestBuilder.aCapacityBootcampsRequest;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +46,7 @@ class RouterCapacityBootcampTest {
     private static final String BOOTCAMP_ID_REQUIRED = "Bootcamp id is required";
     private static final CapacityBootcampRequest VALID_RELATION = aCapacityBootcampRequest().build();
     private static final CapacityBootcamp SAVED_RELATION = aCapacityBootcamp().build();
+    private static final BootcampCapacities BOOTCAMP_CAPACITIES = aBootcampCapacities().build();
 
     @Mock
     private CapacityBootcampServicePort capacityBootcampServicePort;
@@ -100,6 +105,52 @@ class RouterCapacityBootcampTest {
         verifyNoInteractions(capacityBootcampServicePort);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"?bootcampIds=1", "?bootcampIds=1,2", "?bootcampIds=1,1"})
+    void shouldReturnCapacitiesWhenBootcampIdsAreValid(String query) {
+        when(capacityBootcampServicePort.findCapacitiesByBootcampIds(anySet()))
+                .thenReturn(Flux.just(BOOTCAMP_CAPACITIES));
+
+        getCapacities(query)
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].bootcampId").isEqualTo(1)
+                .jsonPath("$[0].capacities.length()").isEqualTo(1)
+                .jsonPath("$[0].capacities[0].id").isEqualTo(1)
+                .jsonPath("$[0].capacities[0].name").isEqualTo("Backend")
+                .jsonPath("$[0].capacities[0].description").doesNotExist()
+                .jsonPath("$[0].capacities[0].technologies[0].id").isEqualTo(1)
+                .jsonPath("$[0].capacities[0].technologies[0].name").isEqualTo("Java");
+    }
+
+    @Test
+    void shouldReturnBadRequestWhenBootcampIdsAreMissing() {
+        getCapacities("")
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo(400)
+                .jsonPath("$.errors[0].param").isEqualTo("bootcampIds")
+                .jsonPath("$.errors[0].message").isEqualTo("Bootcamp ids are required");
+
+        verifyNoInteractions(capacityBootcampServicePort);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"?bootcampIds=", "?bootcampIds=abc", "?bootcampIds=1,a", "?bootcampIds=1.5"})
+    void shouldReturnBadRequestWhenBootcampIdsAreNotNumbers(String query) {
+        getCapacities(query)
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo(400)
+                .jsonPath("$.errors[0].message")
+                .isEqualTo("400 BAD_REQUEST \"Ids must be numbers separated by commas\"");
+
+        verifyNoInteractions(capacityBootcampServicePort);
+    }
+
     private static Stream<Arguments> validRequests() {
         return Stream.of(
                 arguments("all fields are present", List.of(VALID_RELATION)),
@@ -121,12 +172,23 @@ class RouterCapacityBootcampTest {
     private WebTestClient.ResponseSpec postRelations(List<CapacityBootcampRequest> relations) {
         CapacityBootcampsRequest request = aCapacityBootcampsRequest().withCapacityBootcamps(relations).build();
 
-        return WebTestClient.bindToRouterFunction(
-                        new RouterCapacityBootcamp().capacityBootcampRouterFunction(capacityBootcampHandler))
-                .build()
+        return createClient()
                 .post()
                 .uri(CAPACITY_BOOTCAMPS_PATH)
                 .bodyValue(request)
                 .exchange();
+    }
+
+    private WebTestClient.ResponseSpec getCapacities(String query) {
+        return createClient()
+                .get()
+                .uri(CAPACITY_BOOTCAMPS_PATH + query)
+                .exchange();
+    }
+
+    private WebTestClient createClient() {
+        return WebTestClient.bindToRouterFunction(
+                        new RouterCapacityBootcamp().capacityBootcampRouterFunction(capacityBootcampHandler))
+                .build();
     }
 }

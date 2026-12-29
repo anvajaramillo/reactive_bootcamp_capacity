@@ -4,15 +4,25 @@ import com.reactive.bootcamp.capacity.domain.api.CapacityBootcampServicePort;
 import com.reactive.bootcamp.capacity.domain.api.CapacityServicePort;
 import com.reactive.bootcamp.capacity.domain.enums.TechnicalMessage;
 import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
+import com.reactive.bootcamp.capacity.domain.model.BootcampCapacities;
 import com.reactive.bootcamp.capacity.domain.model.CapacityBootcamp;
+import com.reactive.bootcamp.capacity.domain.model.CapacityDetail;
+import com.reactive.bootcamp.capacity.domain.model.CapacityTechnologies;
+import com.reactive.bootcamp.capacity.domain.model.Technology;
 import com.reactive.bootcamp.capacity.domain.spi.CapacityBootcampPersistencePort;
+import com.reactive.bootcamp.capacity.domain.spi.TechnologyGateway;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
+
+import static com.reactive.bootcamp.capacity.domain.model.CapacityDetail.aCapacityDetail;
 
 @RequiredArgsConstructor
 public class CapacityBootcampUseCase implements CapacityBootcampServicePort {
@@ -28,6 +38,7 @@ public class CapacityBootcampUseCase implements CapacityBootcampServicePort {
 
     private final CapacityServicePort capacityServicePort;
     private final CapacityBootcampPersistencePort capacityBootcampPersistencePort;
+    private final TechnologyGateway technologyGateway;
 
     @Override
     public Flux<CapacityBootcamp> registerCapacityBootcamps(List<CapacityBootcamp> capacityBootcamps) {
@@ -51,6 +62,14 @@ public class CapacityBootcampUseCase implements CapacityBootcampServicePort {
                 .flatMapMany(count -> capacityBootcampPersistencePort.saveAll(capacityBootcamps));
     }
 
+    @Override
+    public Flux<BootcampCapacities> findCapacitiesByBootcampIds(Set<Long> bootcampIds) {
+        return capacityBootcampPersistencePort.findCapacitiesByBootcampIds(bootcampIds)
+                .collectList()
+                .filter(capacityBootcamps -> !capacityBootcamps.isEmpty())
+                .flatMapMany(this::addTechnologies);
+    }
+
     private boolean hasRepeatedCapacities(List<CapacityBootcamp> capacityBootcamps) {
         return capacityBootcamps.stream().distinct().count() < capacityBootcamps.size();
     }
@@ -60,5 +79,36 @@ public class CapacityBootcampUseCase implements CapacityBootcampServicePort {
                 .collect(Collectors.groupingBy(CapacityBootcamp::bootcampId, Collectors.counting()))
                 .values().stream()
                 .allMatch(capacities -> capacities <= MAX_CAPACITIES);
+    }
+
+    private Flux<BootcampCapacities> addTechnologies(List<CapacityBootcamp> capacityBootcamps) {
+        Map<Long, List<CapacityBootcamp>> capacitiesByBootcampId = capacityBootcamps.stream()
+                .collect(Collectors.groupingBy(CapacityBootcamp::bootcampId, HashMap::new, Collectors.toList()));
+        Mono<Map<Long, List<Technology>>> technologiesByCapacityId =
+                technologyGateway.findTechnologiesByCapacityIds(getCapacityIds(capacityBootcamps))
+                .collectMap(CapacityTechnologies::capacityId, CapacityTechnologies::technologies);
+
+        return technologiesByCapacityId
+                .flatMapMany(technologiesByCapacity ->
+                        Flux.fromIterable(capacitiesByBootcampId.entrySet())
+                        .map(bootcamp -> toBootcampCapacities(
+                                bootcamp.getKey(), bootcamp.getValue(), technologiesByCapacity)));
+    }
+
+    private List<Long> getCapacityIds(List<CapacityBootcamp> capacityBootcamps) {
+        return capacityBootcamps.stream()
+                .map(CapacityBootcamp::capacityId)
+                .distinct()
+                .toList();
+    }
+
+    private BootcampCapacities toBootcampCapacities(Long bootcampId, List<CapacityBootcamp> bootcampsByCapacity,
+                                                    Map<Long, List<Technology>> technologiesByCapacity) {
+        List<CapacityDetail> capacities = bootcampsByCapacity.stream()
+                .map(relation -> aCapacityDetail(relation,
+                        technologiesByCapacity.getOrDefault(relation.capacityId(), List.of())))
+                .toList();
+
+        return new BootcampCapacities(bootcampId, capacities);
     }
 }

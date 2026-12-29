@@ -4,8 +4,12 @@ import com.reactive.bootcamp.capacity.domain.api.CapacityServicePort;
 import com.reactive.bootcamp.capacity.domain.enums.TechnicalMessage;
 import com.reactive.bootcamp.capacity.domain.exceptions.BusinessException;
 import com.reactive.bootcamp.capacity.domain.exceptions.TechnicalException;
+import com.reactive.bootcamp.capacity.domain.model.BootcampCapacities;
 import com.reactive.bootcamp.capacity.domain.model.CapacityBootcamp;
+import com.reactive.bootcamp.capacity.domain.model.CapacityDetail;
+import com.reactive.bootcamp.capacity.domain.model.CapacityTechnologies;
 import com.reactive.bootcamp.capacity.domain.spi.CapacityBootcampPersistencePort;
+import com.reactive.bootcamp.capacity.domain.spi.TechnologyGateway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,12 +24,18 @@ import reactor.test.StepVerifier;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.reactive.bootcamp.capacity.domain.model.builder.BootcampCapacitiesBuilder.aBootcampCapacities;
 import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityBootcampBuilder.aCapacityBootcamp;
+import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityDetailBuilder.aCapacityDetail;
+import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityTechnologiesBuilder.aCapacityTechnologies;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -43,12 +53,42 @@ class CapacityBootcampUseCaseTest {
             TechnicalMessage.ALREADY_EXISTS, "Capacity is already associated with the bootcamp", "capacityId");
     private static final TechnicalException TECHNICAL_ERROR = new TechnicalException(
             new IllegalStateException("Connection refused"), TechnicalMessage.INTERNAL_ERROR);
+    private static final Long CAPACITY_ID = 1L;
+    private static final Long OTHER_CAPACITY_ID = 2L;
+    private static final Set<Long> BOOTCAMP_IDS = Set.of(BOOTCAMP_ID, OTHER_BOOTCAMP_ID);
+    private static final List<Long> FOUND_CAPACITY_IDS = List.of(CAPACITY_ID, OTHER_CAPACITY_ID);
+    private static final List<CapacityBootcamp> FOUND_RELATIONS = List.of(
+            createFoundRelation(BOOTCAMP_ID, CAPACITY_ID, "Backend", "Backend development"),
+            createFoundRelation(OTHER_BOOTCAMP_ID, CAPACITY_ID, "Backend", "Backend development"),
+            createFoundRelation(BOOTCAMP_ID, OTHER_CAPACITY_ID, "Frontend", "Frontend development"));
+    private static final CapacityTechnologies CAPACITY_TECHNOLOGIES = aCapacityTechnologies().build();
+    private static final CapacityTechnologies OTHER_CAPACITY_TECHNOLOGIES = aCapacityTechnologies()
+            .withCapacityId(OTHER_CAPACITY_ID)
+            .build();
+    private static final CapacityDetail BACKEND = aCapacityDetail().build();
+    private static final CapacityDetail FRONTEND = aCapacityDetail()
+            .withId(OTHER_CAPACITY_ID)
+            .withName("Frontend")
+            .withDescription("Frontend development")
+            .build();
+    private static final CapacityDetail FRONTEND_WITHOUT_TECHNOLOGIES = aCapacityDetail()
+            .withId(OTHER_CAPACITY_ID)
+            .withName("Frontend")
+            .withDescription("Frontend development")
+            .withTechnologies(List.of())
+            .build();
+    private static final BootcampCapacities OTHER_BOOTCAMP_CAPACITIES = aBootcampCapacities()
+            .withBootcampId(OTHER_BOOTCAMP_ID)
+            .build();
 
     @Mock
     private CapacityServicePort capacityServicePort;
 
     @Mock
     private CapacityBootcampPersistencePort capacityBootcampPersistencePort;
+
+    @Mock
+    private TechnologyGateway technologyGateway;
 
     @InjectMocks
     private CapacityBootcampUseCase capacityBootcampUseCase;
@@ -119,6 +159,70 @@ class CapacityBootcampUseCaseTest {
                 .verify();
     }
 
+    @Test
+    void shouldGroupCapacitiesByBootcampWithTheirTechnologies() {
+        when(capacityBootcampPersistencePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.fromIterable(FOUND_RELATIONS));
+        when(technologyGateway.findTechnologiesByCapacityIds(FOUND_CAPACITY_IDS))
+                .thenReturn(Flux.just(CAPACITY_TECHNOLOGIES, OTHER_CAPACITY_TECHNOLOGIES));
+
+        StepVerifier.create(findCapacities())
+                .expectNext(Set.of(
+                        aBootcampCapacities().withCapacities(List.of(BACKEND, FRONTEND)).build(),
+                        OTHER_BOOTCAMP_CAPACITIES))
+                .verifyComplete();
+
+        verify(technologyGateway, times(1)).findTechnologiesByCapacityIds(FOUND_CAPACITY_IDS);
+    }
+
+    @Test
+    void shouldReturnEmptyTechnologiesWhenCapacityHasNone() {
+        when(capacityBootcampPersistencePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.fromIterable(FOUND_RELATIONS));
+        when(technologyGateway.findTechnologiesByCapacityIds(FOUND_CAPACITY_IDS))
+                .thenReturn(Flux.just(CAPACITY_TECHNOLOGIES));
+
+        StepVerifier.create(findCapacities())
+                .expectNext(Set.of(
+                        aBootcampCapacities().withCapacities(List.of(BACKEND, FRONTEND_WITHOUT_TECHNOLOGIES)).build(),
+                        OTHER_BOOTCAMP_CAPACITIES))
+                .verifyComplete();
+    }
+
+    @Test
+    void shouldNotFindTechnologiesWhenBootcampsHaveNoCapacities() {
+        when(capacityBootcampPersistencePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS)).thenReturn(Flux.empty());
+
+        StepVerifier.create(capacityBootcampUseCase.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .verifyComplete();
+
+        verifyNoInteractions(technologyGateway);
+    }
+
+    @Test
+    void shouldNotFindTechnologiesWhenCapacitiesCannotBeFound() {
+        when(capacityBootcampPersistencePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.error(TECHNICAL_ERROR));
+
+        StepVerifier.create(capacityBootcampUseCase.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .expectErrorMatches(error -> error == TECHNICAL_ERROR)
+                .verify();
+
+        verifyNoInteractions(technologyGateway);
+    }
+
+    @Test
+    void shouldReturnErrorWhenTechnologiesCannotBeFound() {
+        when(capacityBootcampPersistencePort.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .thenReturn(Flux.fromIterable(FOUND_RELATIONS));
+        when(technologyGateway.findTechnologiesByCapacityIds(FOUND_CAPACITY_IDS))
+                .thenReturn(Flux.error(TECHNICAL_ERROR));
+
+        StepVerifier.create(capacityBootcampUseCase.findCapacitiesByBootcampIds(BOOTCAMP_IDS))
+                .expectErrorMatches(error -> error == TECHNICAL_ERROR)
+                .verify();
+    }
+
     private static Stream<Arguments> validRelations() {
         return Stream.of(
                 arguments("one capacity", createRelations(BOOTCAMP_ID, 1L), Set.of(1L)),
@@ -153,5 +257,20 @@ class CapacityBootcampUseCaseTest {
         assertEquals(TechnicalMessage.INVALID_PARAMETERS, exception.getTechnicalMessage());
         assertEquals(message, exception.getMessage());
         assertEquals(param, exception.getParam());
+    }
+
+    private Mono<Set<BootcampCapacities>> findCapacities() {
+        return capacityBootcampUseCase.findCapacitiesByBootcampIds(BOOTCAMP_IDS)
+                .collect(Collectors.toSet());
+    }
+
+    private static CapacityBootcamp createFoundRelation(Long bootcampId, Long capacityId, String capacityName,
+                                                        String capacityDescription) {
+        return aCapacityBootcamp()
+                .withBootcampId(bootcampId)
+                .withCapacityId(capacityId)
+                .withCapacityName(capacityName)
+                .withCapacityDescription(capacityDescription)
+                .build();
     }
 }

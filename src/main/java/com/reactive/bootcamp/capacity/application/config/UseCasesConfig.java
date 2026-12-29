@@ -22,7 +22,8 @@ public class UseCasesConfig {
     @Bean
     public CapacityBootcampServicePort capacityBootcampServicePort(
             CapacityServicePort capacityServicePort,
-            CapacityBootcampPersistencePort capacityBootcampPersistencePort) {
-        return new CapacityBootcampUseCase(capacityServicePort, capacityBootcampPersistencePort);
+            CapacityBootcampPersistencePort capacityBootcampPersistencePort,
+            TechnologyGateway technologyGateway) {
+        return new CapacityBootcampUseCase(capacityServicePort, capacityBootcampPersistencePort, technologyGateway);
     }
 }

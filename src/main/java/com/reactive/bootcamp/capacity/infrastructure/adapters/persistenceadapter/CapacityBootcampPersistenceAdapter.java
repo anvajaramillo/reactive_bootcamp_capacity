@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -33,6 +34,14 @@ public class CapacityBootcampPersistenceAdapter implements CapacityBootcampPersi
                 .map(capacityBootcampEntityMapper::toModel)
                 .onErrorMap(DuplicateKeyException.class, ex -> new BusinessException(
                         TechnicalMessage.ALREADY_EXISTS, RELATION_ALREADY_EXISTS, CAPACITY_ID_PARAM))
+                .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
+                        ex, TechnicalMessage.INTERNAL_ERROR));
+    }
+
+    @Override
+    public Flux<CapacityBootcamp> findCapacitiesByBootcampIds(Set<Long> bootcampIds) {
+        return capacityBootcampRepository.findCapacitiesByBootcampIds(bootcampIds)
+                .map(capacityBootcampEntityMapper::toModel)
                 .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
                         ex, TechnicalMessage.INTERNAL_ERROR));
     }

@@ -10,6 +10,7 @@ import org.springframework.web.server.ServerWebInputException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.Set;
 import java.util.UUID;
 
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityRequestBuilder.aCapacityRequest;
@@ -25,6 +26,7 @@ class RequestHelperTest {
     private static final CapacityRequest INVALID_REQUEST = aCapacityRequest().withName("").build();
     private static final String QUERY_PARAM = "page";
     private static final int DEFAULT_VALUE = 0;
+    private static final String IDS_PARAM = "ids";
 
     private final RequestHelper requestHelper = new RequestHelper(
             Validation.buildDefaultValidatorFactory().getValidator());
@@ -113,5 +115,19 @@ class RequestHelperTest {
                 () -> requestHelper.getQueryInt(request, QUERY_PARAM, DEFAULT_VALUE));
 
         assertEquals("page must be a number", exception.getReason());
+    }
+
+    @Test
+    void shouldReturnQueryParamAsIds() {
+        MockServerRequest request = MockServerRequest.builder().queryParam(IDS_PARAM, "1,2").build();
+
+        assertEquals(Set.of(1L, 2L), requestHelper.getQueryIds(request, IDS_PARAM));
+    }
+
+    @Test
+    void shouldReturnNoIdsWhenQueryParamIsMissing() {
+        MockServerRequest request = MockServerRequest.builder().build();
+
+        assertEquals(Set.of(), requestHelper.getQueryIds(request, IDS_PARAM));
     }
 }

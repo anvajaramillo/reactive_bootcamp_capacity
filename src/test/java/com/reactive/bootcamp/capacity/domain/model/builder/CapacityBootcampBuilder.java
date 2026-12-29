@@ -7,6 +7,8 @@ public class CapacityBootcampBuilder {
     private Long id = 1L;
     private Long capacityId = 1L;
     private Long bootcampId = 1L;
+    private String capacityName;
+    private String capacityDescription;
 
     public static CapacityBootcampBuilder aCapacityBootcamp() {
         return new CapacityBootcampBuilder();
@@ -27,7 +29,17 @@ public class CapacityBootcampBuilder {
         return this;
     }
 
+    public CapacityBootcampBuilder withCapacityName(String capacityName) {
+        this.capacityName = capacityName;
+        return this;
+    }
+
+    public CapacityBootcampBuilder withCapacityDescription(String capacityDescription) {
+        this.capacityDescription = capacityDescription;
+        return this;
+    }
+
     public CapacityBootcamp build() {
-        return new CapacityBootcamp(id, capacityId, bootcampId);
+        return new CapacityBootcamp(id, capacityId, bootcampId, capacityName, capacityDescription);
     }
 }

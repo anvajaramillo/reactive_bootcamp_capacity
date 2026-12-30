@@ -18,6 +18,7 @@ import reactor.core.publisher.Mono;
 public class CapacityBootcampHandler {
 
     private static final String BOOTCAMP_IDS_PARAM = "bootcampIds";
+    private static final String BOOTCAMP_ID_PARAM = "bootcampId";
 
     private final CapacityBootcampServicePort capacityBootcampServicePort;
     private final CapacityBootcampMapper capacityBootcampMapper;
@@ -46,6 +47,15 @@ public class CapacityBootcampHandler {
                 .collectList()
                 .flatMap(response -> ResponseFactory.buildSuccessResponse(
                         TechnicalMessage.OK, messageId, response))
+                .onErrorResume(ex -> ErrorHandler.handle(ex, messageId));
+    }
+
+    public Mono<ServerResponse> deleteCapacitiesByBootcampId(ServerRequest request) {
+        String messageId = requestHelper.getMessageId(request);
+        return Mono.fromCallable(() -> requestHelper.getPathId(request, BOOTCAMP_ID_PARAM))
+                .flatMap(capacityBootcampServicePort::deleteCapacitiesByBootcampId)
+                .then(Mono.defer(() -> ResponseFactory.buildEmptyResponse(
+                        TechnicalMessage.NO_CONTENT, messageId)))
                 .onErrorResume(ex -> ErrorHandler.handle(ex, messageId));
     }
 }

@@ -64,4 +64,12 @@ public class RequestHelper {
             throw new ServerWebInputException(INVALID_IDS);
         }
     }
+
+    public Long getPathId(ServerRequest request, String param) {
+        try {
+            return Long.valueOf(request.pathVariable(param));
+        } catch (NumberFormatException ex) {
+            throw new ServerWebInputException(INVALID_NUMBER.formatted(param));
+        }
+    }
 }

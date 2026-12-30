@@ -27,6 +27,7 @@ class RequestHelperTest {
     private static final String QUERY_PARAM = "page";
     private static final int DEFAULT_VALUE = 0;
     private static final String IDS_PARAM = "ids";
+    private static final String ID_PARAM = "id";
 
     private final RequestHelper requestHelper = new RequestHelper(
             Validation.buildDefaultValidatorFactory().getValidator());
@@ -129,5 +130,12 @@ class RequestHelperTest {
         MockServerRequest request = MockServerRequest.builder().build();
 
         assertEquals(Set.of(), requestHelper.getQueryIds(request, IDS_PARAM));
+    }
+
+    @Test
+    void shouldReturnPathParamAsId() {
+        MockServerRequest request = MockServerRequest.builder().pathVariable(ID_PARAM, "1").build();
+
+        assertEquals(1L, requestHelper.getPathId(request, ID_PARAM));
     }
 }

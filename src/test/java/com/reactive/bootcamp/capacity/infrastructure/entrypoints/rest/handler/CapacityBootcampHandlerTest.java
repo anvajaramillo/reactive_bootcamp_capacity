@@ -42,8 +42,11 @@ import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityBootcampResponseBuilder.aCapacityBootcampResponse;
 import static com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder.CapacityBootcampsRequestBuilder.aCapacityBootcampsRequest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -65,6 +68,8 @@ class CapacityBootcampHandlerTest {
     private static final BootcampCapacities BOOTCAMP_CAPACITIES = aBootcampCapacities().build();
     private static final List<BootcampCapacitiesResponse> CAPACITIES_RESPONSE = List.of(
             aBootcampCapacitiesResponse().build());
+    private static final String BOOTCAMP_ID_PARAM = "bootcampId";
+    private static final Long BOOTCAMP_ID = 1L;
 
     @Mock
     private CapacityBootcampServicePort capacityBootcampServicePort;
@@ -193,6 +198,39 @@ class CapacityBootcampHandlerTest {
                 .verifyComplete();
     }
 
+    @Test
+    void shouldReturnNoContentWithoutBodyWhenCapacitiesAreDeleted() {
+        when(capacityBootcampServicePort.deleteCapacitiesByBootcampId(BOOTCAMP_ID)).thenReturn(Mono.empty());
+
+        StepVerifier.create(deleteCapacities("1"))
+                .assertNext(response -> {
+                    assertEquals(HttpStatus.NO_CONTENT, response.statusCode());
+                    assertFalse(response instanceof EntityResponse);
+                })
+                .verifyComplete();
+
+        verify(capacityBootcampServicePort, times(1)).deleteCapacitiesByBootcampId(BOOTCAMP_ID);
+    }
+
+    @Test
+    void shouldReturnBadRequestWhenBootcampIdIsNotANumber() {
+        StepVerifier.create(deleteCapacities("abc"))
+                .expectNextMatches(response -> response.statusCode().equals(HttpStatus.BAD_REQUEST))
+                .verifyComplete();
+
+        verifyNoInteractions(capacityBootcampServicePort);
+    }
+
+    @Test
+    void shouldReturnInternalErrorWhenCapacitiesCannotBeDeleted() {
+        when(capacityBootcampServicePort.deleteCapacitiesByBootcampId(BOOTCAMP_ID))
+                .thenReturn(Mono.error(TECHNICAL_ERROR));
+
+        StepVerifier.create(deleteCapacities("1"))
+                .expectNextMatches(response -> response.statusCode().equals(HttpStatus.INTERNAL_SERVER_ERROR))
+                .verifyComplete();
+    }
+
     private static Stream<Arguments> businessErrors() {
         return Stream.of(
                 arguments(HttpStatus.BAD_REQUEST, TechnicalMessage.INVALID_PARAMETERS,
@@ -211,5 +249,13 @@ class CapacityBootcampHandlerTest {
                 .build();
 
         return capacityBootcampHandler.findCapacitiesByBootcampIds(request);
+    }
+
+    private Mono<ServerResponse> deleteCapacities(String bootcampId) {
+        MockServerRequest request = MockServerRequest.builder()
+                .pathVariable(BOOTCAMP_ID_PARAM, bootcampId)
+                .build();
+
+        return capacityBootcampHandler.deleteCapacitiesByBootcampId(request);
     }
 }

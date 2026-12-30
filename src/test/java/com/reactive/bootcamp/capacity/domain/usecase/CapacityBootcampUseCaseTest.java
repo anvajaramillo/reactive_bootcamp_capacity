@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -34,6 +35,10 @@ import static com.reactive.bootcamp.capacity.domain.model.builder.CapacityTechno
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -223,6 +228,68 @@ class CapacityBootcampUseCaseTest {
                 .verify();
     }
 
+    @Test
+    void shouldDeleteTechnologiesBeforeCapacities() {
+        when(capacityBootcampPersistencePort.findExclusiveCapacityIds(BOOTCAMP_ID))
+                .thenReturn(Flux.fromIterable(FOUND_CAPACITY_IDS));
+        when(technologyGateway.deleteTechnologiesByCapacityIds(FOUND_CAPACITY_IDS)).thenReturn(Mono.empty());
+        when(capacityBootcampPersistencePort.deleteByBootcampId(BOOTCAMP_ID, FOUND_CAPACITY_IDS))
+                .thenReturn(Mono.empty());
+
+        StepVerifier.create(capacityBootcampUseCase.deleteCapacitiesByBootcampId(BOOTCAMP_ID))
+                .verifyComplete();
+
+        InOrder inOrder = inOrder(technologyGateway, capacityBootcampPersistencePort);
+        inOrder.verify(technologyGateway).deleteTechnologiesByCapacityIds(FOUND_CAPACITY_IDS);
+        inOrder.verify(capacityBootcampPersistencePort).deleteByBootcampId(BOOTCAMP_ID, FOUND_CAPACITY_IDS);
+    }
+
+    @Test
+    void shouldNotDeleteTechnologiesWhenBootcampHasNoExclusiveCapacities() {
+        when(capacityBootcampPersistencePort.findExclusiveCapacityIds(BOOTCAMP_ID)).thenReturn(Flux.empty());
+        when(capacityBootcampPersistencePort.deleteByBootcampId(BOOTCAMP_ID, List.of())).thenReturn(Mono.empty());
+
+        StepVerifier.create(capacityBootcampUseCase.deleteCapacitiesByBootcampId(BOOTCAMP_ID))
+                .verifyComplete();
+
+        verify(capacityBootcampPersistencePort, times(1)).deleteByBootcampId(BOOTCAMP_ID, List.of());
+        verifyNoInteractions(technologyGateway);
+    }
+
+    @Test
+    void shouldNotDeleteAnythingWhenExclusiveCapacitiesCannotBeFound() {
+        when(capacityBootcampPersistencePort.findExclusiveCapacityIds(BOOTCAMP_ID))
+                .thenReturn(Flux.error(TECHNICAL_ERROR));
+
+        assertDeleteFails();
+
+        verifyNoInteractions(technologyGateway);
+        verify(capacityBootcampPersistencePort, never()).deleteByBootcampId(any(), anyList());
+    }
+
+    @Test
+    void shouldNotDeleteCapacitiesWhenTechnologiesCannotBeDeleted() {
+        when(capacityBootcampPersistencePort.findExclusiveCapacityIds(BOOTCAMP_ID))
+                .thenReturn(Flux.fromIterable(FOUND_CAPACITY_IDS));
+        when(technologyGateway.deleteTechnologiesByCapacityIds(FOUND_CAPACITY_IDS))
+                .thenReturn(Mono.error(TECHNICAL_ERROR));
+
+        assertDeleteFails();
+
+        verify(capacityBootcampPersistencePort, never()).deleteByBootcampId(any(), anyList());
+    }
+
+    @Test
+    void shouldReturnErrorWhenCapacitiesCannotBeDeleted() {
+        when(capacityBootcampPersistencePort.findExclusiveCapacityIds(BOOTCAMP_ID))
+                .thenReturn(Flux.fromIterable(FOUND_CAPACITY_IDS));
+        when(technologyGateway.deleteTechnologiesByCapacityIds(FOUND_CAPACITY_IDS)).thenReturn(Mono.empty());
+        when(capacityBootcampPersistencePort.deleteByBootcampId(BOOTCAMP_ID, FOUND_CAPACITY_IDS))
+                .thenReturn(Mono.error(TECHNICAL_ERROR));
+
+        assertDeleteFails();
+    }
+
     private static Stream<Arguments> validRelations() {
         return Stream.of(
                 arguments("one capacity", createRelations(BOOTCAMP_ID, 1L), Set.of(1L)),
@@ -272,5 +339,11 @@ class CapacityBootcampUseCaseTest {
                 .withCapacityName(capacityName)
                 .withCapacityDescription(capacityDescription)
                 .build();
+    }
+
+    private void assertDeleteFails() {
+        StepVerifier.create(capacityBootcampUseCase.deleteCapacitiesByBootcampId(BOOTCAMP_ID))
+                .expectErrorMatches(error -> error == TECHNICAL_ERROR)
+                .verify();
     }
 }

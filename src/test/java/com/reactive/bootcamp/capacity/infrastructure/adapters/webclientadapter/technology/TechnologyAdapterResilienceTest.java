@@ -204,6 +204,56 @@ class TechnologyAdapterResilienceTest {
         verify(exchangeFunction, times(1)).exchange(any());
     }
 
+    @Test
+    void shouldRetryDeletionUntilTechnologyIsAvailable() {
+        when(exchangeFunction.exchange(any()))
+                .thenReturn(Mono.error(CONNECTION_ERROR), Mono.error(CONNECTION_ERROR),
+                        Mono.just(ClientResponse.create(HttpStatus.NO_CONTENT).build()));
+
+        StepVerifier.create(technologyAdapter.deleteTechnologiesByCapacityIds(CAPACITY_IDS))
+                .verifyComplete();
+
+        verify(exchangeFunction, times(MAX_ATTEMPTS)).exchange(any());
+        assertBulkheadIsReleased();
+    }
+
+    @Test
+    void shouldStopRetryingDeletionAfterMaxAttempts() {
+        when(exchangeFunction.exchange(any())).thenReturn(Mono.error(CONNECTION_ERROR));
+
+        assertTechnologiesCannotBeDeleted(WebClientRequestException.class);
+
+        assertEquals(MAX_ATTEMPTS, circuitBreaker.getMetrics().getNumberOfFailedCalls());
+        verify(exchangeFunction, times(MAX_ATTEMPTS)).exchange(any());
+    }
+
+    @Test
+    void shouldNotRetryDeletionWhenTechnologyRespondsWithError() {
+        mockTechnologyResponse(HttpStatus.INTERNAL_SERVER_ERROR);
+
+        assertTechnologiesCannotBeDeleted(WebClientResponseException.InternalServerError.class);
+
+        verify(exchangeFunction, times(1)).exchange(any());
+    }
+
+    @Test
+    void shouldNotDeleteTechnologiesWhenCircuitBreakerIsOpen() {
+        circuitBreaker.transitionToOpenState();
+
+        assertTechnologiesCannotBeDeleted(CallNotPermittedException.class);
+
+        verifyNoInteractions(exchangeFunction);
+    }
+
+    @Test
+    void shouldNotDeleteTechnologiesWhenBulkheadIsFull() {
+        bulkhead.acquirePermission();
+
+        assertTechnologiesCannotBeDeleted(BulkheadFullException.class);
+
+        verifyNoInteractions(exchangeFunction);
+    }
+
     private void mockTechnologyResponse(HttpStatus status) {
         when(exchangeFunction.exchange(any()))
                 .thenAnswer(invocation -> Mono.just(createResponse(status, ERROR_BODY)));
@@ -245,5 +295,11 @@ class TechnologyAdapterResilienceTest {
 
     private void assertBulkheadIsReleased() {
         assertEquals(MAX_CONCURRENT_CALLS, bulkhead.getMetrics().getAvailableConcurrentCalls());
+    }
+
+    private void assertTechnologiesCannotBeDeleted(Class<? extends Throwable> expectedCause) {
+        StepVerifier.create(technologyAdapter.deleteTechnologiesByCapacityIds(CAPACITY_IDS))
+                .expectErrorSatisfies(error -> assertTechnicalException(error, expectedCause))
+                .verify();
     }
 }

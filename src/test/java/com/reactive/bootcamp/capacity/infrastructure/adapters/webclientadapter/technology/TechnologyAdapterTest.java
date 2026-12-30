@@ -144,6 +144,33 @@ class TechnologyAdapterTest {
                 .verify();
     }
 
+    @Test
+    void shouldDeleteTechnologiesOfAllCapacitiesInOneRequest() {
+        AtomicReference<ClientRequest> sentRequest = new AtomicReference<>();
+        TechnologyAdapter technologyAdapter = createAdapter(request -> {
+            sentRequest.set(request);
+            return Mono.just(ClientResponse.create(HttpStatus.NO_CONTENT).build());
+        });
+
+        StepVerifier.create(technologyAdapter.deleteTechnologiesByCapacityIds(CAPACITY_IDS))
+                .verifyComplete();
+
+        assertEquals(HttpMethod.DELETE, sentRequest.get().method());
+        assertEquals("/technologies/capacities", sentRequest.get().url().getPath());
+        assertEquals("capacityIds=1,2", sentRequest.get().url().getQuery());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"BAD_REQUEST", "INTERNAL_SERVER_ERROR"})
+    void shouldReturnTechnicalExceptionWhenTechnologiesCannotBeDeleted(HttpStatus status) {
+        TechnologyAdapter technologyAdapter = createAdapter(
+                request -> Mono.just(ClientResponse.create(status).build()));
+
+        StepVerifier.create(technologyAdapter.deleteTechnologiesByCapacityIds(CAPACITY_IDS))
+                .expectErrorSatisfies(this::assertTechnicalException)
+                .verify();
+    }
+
     private static Stream<Arguments> technologyErrors() {
         return Stream.of(
                 arguments(HttpStatus.BAD_REQUEST, TechnicalMessage.INVALID_PARAMETERS,

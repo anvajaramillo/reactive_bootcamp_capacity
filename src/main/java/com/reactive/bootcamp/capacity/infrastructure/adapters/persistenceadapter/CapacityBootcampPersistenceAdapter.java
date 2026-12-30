@@ -7,12 +7,14 @@ import com.reactive.bootcamp.capacity.domain.model.CapacityBootcamp;
 import com.reactive.bootcamp.capacity.domain.spi.CapacityBootcampPersistencePort;
 import com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.mapper.CapacityBootcampEntityMapper;
 import com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.repository.CapacityBootcampRepository;
+import com.reactive.bootcamp.capacity.infrastructure.adapters.persistenceadapter.repository.CapacityRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Set;
@@ -25,6 +27,7 @@ public class CapacityBootcampPersistenceAdapter implements CapacityBootcampPersi
     private static final String RELATION_ALREADY_EXISTS = "Capacity is already associated with the bootcamp";
 
     private final CapacityBootcampRepository capacityBootcampRepository;
+    private final CapacityRepository capacityRepository;
     private final CapacityBootcampEntityMapper capacityBootcampEntityMapper;
 
     @Override
@@ -44,5 +47,27 @@ public class CapacityBootcampPersistenceAdapter implements CapacityBootcampPersi
                 .map(capacityBootcampEntityMapper::toModel)
                 .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
                         ex, TechnicalMessage.INTERNAL_ERROR));
+    }
+
+    @Override
+    public Flux<Long> findExclusiveCapacityIds(Long bootcampId) {
+        return capacityBootcampRepository.findExclusiveCapacityIds(bootcampId)
+                .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
+                        ex, TechnicalMessage.INTERNAL_ERROR));
+    }
+
+    @Override
+    @Transactional
+    public Mono<Void> deleteByBootcampId(Long bootcampId, List<Long> exclusiveCapacityIds) {
+        return capacityBootcampRepository.deleteByBootcampId(bootcampId)
+                .then(Mono.defer(() -> deleteUnusedCapacities(exclusiveCapacityIds)))
+                .onErrorMap(DataAccessException.class, ex -> new TechnicalException(
+                        ex, TechnicalMessage.INTERNAL_ERROR));
+    }
+
+    private Mono<Void> deleteUnusedCapacities(List<Long> capacityIds) {
+        return capacityIds.isEmpty()
+                ? Mono.empty()
+                : capacityRepository.deleteUnusedByIds(capacityIds);
     }
 }

@@ -21,6 +21,12 @@ public class ResponseFactory {
                 .bodyValue(data);
     }
 
+    public static Mono<ServerResponse> buildEmptyResponse(TechnicalMessage message, String messageId) {
+        return ServerResponse.status(message.getCode())
+                .header(X_MESSAGE_ID, messageId)
+                .build();
+    }
+
     public static Mono<ServerResponse> buildErrorResponse(TechnicalMessage error, String messageId,
                                                           List<ErrorDTO> errors) {
         return ServerResponse.status(error.getCode())

@@ -23,6 +23,7 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.Collections;
 import java.util.List;
@@ -47,6 +48,7 @@ class RouterCapacityBootcampTest {
     private static final CapacityBootcampRequest VALID_RELATION = aCapacityBootcampRequest().build();
     private static final CapacityBootcamp SAVED_RELATION = aCapacityBootcamp().build();
     private static final BootcampCapacities BOOTCAMP_CAPACITIES = aBootcampCapacities().build();
+    private static final Long BOOTCAMP_ID = 1L;
 
     @Mock
     private CapacityBootcampServicePort capacityBootcampServicePort;
@@ -151,6 +153,30 @@ class RouterCapacityBootcampTest {
         verifyNoInteractions(capacityBootcampServicePort);
     }
 
+    @Test
+    void shouldReturnNoContentWhenBootcampIdIsValid() {
+        when(capacityBootcampServicePort.deleteCapacitiesByBootcampId(BOOTCAMP_ID)).thenReturn(Mono.empty());
+
+        deleteCapacities("1")
+                .expectStatus().isNoContent()
+                .expectHeader().exists("x-message-id")
+                .expectBody().isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1.5", "1,2"})
+    void shouldReturnBadRequestWhenBootcampIdIsNotANumber(String bootcampId) {
+        deleteCapacities(bootcampId)
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo(400)
+                .jsonPath("$.errors[0].message")
+                .isEqualTo("400 BAD_REQUEST \"bootcampId must be a number\"");
+
+        verifyNoInteractions(capacityBootcampServicePort);
+    }
+
     private static Stream<Arguments> validRequests() {
         return Stream.of(
                 arguments("all fields are present", List.of(VALID_RELATION)),
@@ -190,5 +216,12 @@ class RouterCapacityBootcampTest {
         return WebTestClient.bindToRouterFunction(
                         new RouterCapacityBootcamp().capacityBootcampRouterFunction(capacityBootcampHandler))
                 .build();
+    }
+
+    private WebTestClient.ResponseSpec deleteCapacities(String bootcampId) {
+        return createClient()
+                .delete()
+                .uri(CAPACITY_BOOTCAMPS_PATH + "/" + bootcampId)
+                .exchange();
     }
 }

@@ -9,4 +9,5 @@ import java.util.List;
 public interface TechnologyGateway {
     Mono<Void> associateTechnologies(Long capacityId, List<Long> technologyIds);
     Flux<CapacityTechnologies> findTechnologiesByCapacityIds(List<Long> capacityIds);
+    Mono<Void> deleteTechnologiesByCapacityIds(List<Long> capacityIds);
 }

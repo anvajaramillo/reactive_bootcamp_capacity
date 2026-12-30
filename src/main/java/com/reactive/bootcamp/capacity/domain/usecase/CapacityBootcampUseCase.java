@@ -19,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import static com.reactive.bootcamp.capacity.domain.model.CapacityDetail.aCapacityDetail;
@@ -70,6 +69,15 @@ public class CapacityBootcampUseCase implements CapacityBootcampServicePort {
                 .flatMapMany(this::addTechnologies);
     }
 
+    @Override
+    public Mono<Void> deleteCapacitiesByBootcampId(Long bootcampId) {
+        return capacityBootcampPersistencePort.findExclusiveCapacityIds(bootcampId)
+                .collectList()
+                .flatMap(capacityIds -> deleteTechnologies(capacityIds)
+                        .then(Mono.defer(() -> capacityBootcampPersistencePort.deleteByBootcampId(
+                                bootcampId, capacityIds))));
+    }
+
     private boolean hasRepeatedCapacities(List<CapacityBootcamp> capacityBootcamps) {
         return capacityBootcamps.stream().distinct().count() < capacityBootcamps.size();
     }
@@ -81,18 +89,24 @@ public class CapacityBootcampUseCase implements CapacityBootcampServicePort {
                 .allMatch(capacities -> capacities <= MAX_CAPACITIES);
     }
 
+    private Mono<Void> deleteTechnologies(List<Long> capacityIds) {
+        return capacityIds.isEmpty()
+                ? Mono.empty()
+                : technologyGateway.deleteTechnologiesByCapacityIds(capacityIds);
+    }
+
     private Flux<BootcampCapacities> addTechnologies(List<CapacityBootcamp> capacityBootcamps) {
         Map<Long, List<CapacityBootcamp>> capacitiesByBootcampId = capacityBootcamps.stream()
                 .collect(Collectors.groupingBy(CapacityBootcamp::bootcampId, HashMap::new, Collectors.toList()));
         Mono<Map<Long, List<Technology>>> technologiesByCapacityId =
                 technologyGateway.findTechnologiesByCapacityIds(getCapacityIds(capacityBootcamps))
-                .collectMap(CapacityTechnologies::capacityId, CapacityTechnologies::technologies);
+                        .collectMap(CapacityTechnologies::capacityId, CapacityTechnologies::technologies);
 
         return technologiesByCapacityId
                 .flatMapMany(technologiesByCapacity ->
                         Flux.fromIterable(capacitiesByBootcampId.entrySet())
-                        .map(bootcamp -> toBootcampCapacities(
-                                bootcamp.getKey(), bootcamp.getValue(), technologiesByCapacity)));
+                                .map(bootcamp -> toBootcampCapacities(
+                                        bootcamp.getKey(), bootcamp.getValue(), technologiesByCapacity)));
     }
 
     private List<Long> getCapacityIds(List<CapacityBootcamp> capacityBootcamps) {

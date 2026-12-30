@@ -59,18 +59,6 @@ public class TechnologyAdapter implements TechnologyGateway {
                         ex, TechnicalMessage.INTERNAL_ERROR));
     }
 
-    private TechnologyCapacitiesRequest buildRequest(Long capacityId, List<Long> technologyIds) {
-        return new TechnologyCapacitiesRequest(technologyIds.stream()
-                .map(technologyId -> new TechnologyCapacityRequest(technologyId, capacityId))
-                .toList());
-    }
-
-    private Mono<Throwable> toBusinessException(ClientResponse response, TechnicalMessage technicalMessage) {
-        return response.bodyToMono(TechnologyErrorResponse.class)
-                .map(body -> body.errors().getFirst())
-                .map(error -> new BusinessException(technicalMessage, error.message(), error.param()));
-    }
-
     @Override
     public Flux<CapacityTechnologies> findTechnologiesByCapacityIds(List<Long> capacityIds) {
         return technologyWebClient.get()
@@ -86,6 +74,33 @@ public class TechnologyAdapter implements TechnologyGateway {
                 .transformDeferred(RetryOperator.of(technologyRetry))
                 .onErrorMap(ex -> new TechnicalException(ex, TechnicalMessage.INTERNAL_ERROR))
                 .flatMapIterable(Function.identity());
+    }
+
+    @Override
+    public Mono<Void> deleteTechnologiesByCapacityIds(List<Long> capacityIds) {
+        return technologyWebClient.delete()
+                .uri(uriBuilder -> uriBuilder.path(TECHNOLOGY_CAPACITIES_PATH)
+                        .queryParam(CAPACITY_IDS_PARAM, joinIds(capacityIds))
+                        .build())
+                .retrieve()
+                .toBodilessEntity()
+                .then()
+                .transformDeferred(CircuitBreakerOperator.of(technologyCircuitBreaker))
+                .transformDeferred(BulkheadOperator.of(technologyBulkhead))
+                .transformDeferred(RetryOperator.of(technologyRetry))
+                .onErrorMap(ex -> new TechnicalException(ex, TechnicalMessage.INTERNAL_ERROR));
+    }
+
+    private TechnologyCapacitiesRequest buildRequest(Long capacityId, List<Long> technologyIds) {
+        return new TechnologyCapacitiesRequest(technologyIds.stream()
+                .map(technologyId -> new TechnologyCapacityRequest(technologyId, capacityId))
+                .toList());
+    }
+
+    private Mono<Throwable> toBusinessException(ClientResponse response, TechnicalMessage technicalMessage) {
+        return response.bodyToMono(TechnologyErrorResponse.class)
+                .map(body -> body.errors().getFirst())
+                .map(error -> new BusinessException(technicalMessage, error.message(), error.param()));
     }
 
     private String joinIds(List<Long> ids) {

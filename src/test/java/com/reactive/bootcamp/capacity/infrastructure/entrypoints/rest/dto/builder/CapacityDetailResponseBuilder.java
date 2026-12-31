@@ -1,7 +1,6 @@
 package com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.builder;
 
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityDetailResponse;
-import com.reactive.bootcamp.capacity.infrastructure.adapters.webclientadapter.technology.dto.TechnologyResponse;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.TechnologyDetailResponse;
 
 import java.util.List;

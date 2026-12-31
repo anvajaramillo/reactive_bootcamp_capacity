@@ -3,7 +3,6 @@ package com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest;
 import com.reactive.bootcamp.capacity.domain.api.CapacityBootcampServicePort;
 import com.reactive.bootcamp.capacity.domain.model.BootcampCapacities;
 import com.reactive.bootcamp.capacity.domain.model.CapacityBootcamp;
-import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.RouterCapacityBootcamp;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityBootcampRequest;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.dto.CapacityBootcampsRequest;
 import com.reactive.bootcamp.capacity.infrastructure.entrypoints.rest.handler.CapacityBootcampHandler;
